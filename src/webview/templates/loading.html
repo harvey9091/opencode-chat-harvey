@@ -13,6 +13,7 @@
         height: 100vh;
         background: transparent;
         color: var(--vscode-foreground);
+        color-scheme: dark;
         font-family: var(--vscode-font-family);
         font-size: var(--vscode-font-size);
       }
@@ -24,6 +25,8 @@
         width: 48px;
         height: 48px;
         margin: 0 auto 16px;
+        color: rgba(94, 234, 212, 0.85);
+        filter: drop-shadow(0 0 12px rgba(94, 234, 212, 0.18));
         animation: pulse 2s infinite ease-in-out;
       }
       @keyframes pulse {
@@ -37,7 +40,14 @@
       }
       p {
         margin: 0;
-        opacity: 0.7;
+        opacity: 0.72;
+        letter-spacing: 0.01em;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .icon {
+          animation: none;
+          opacity: 0.85;
+        }
       }
     </style>
   </head>

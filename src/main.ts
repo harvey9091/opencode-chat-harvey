@@ -12,21 +12,13 @@ const SIDEBAR_CMDS = {
 export function activate(context: vscode.ExtensionContext) {
   const config = vscode.workspace.getConfiguration("opencode");
 
-  // If the user specified a port in settings, use it. Otherwise reuse the
-  // port from the last session so the iframe origin stays the same across
-  // restarts, preserving localStorage (theme, settings, etc.).
-  // Use globalState so every workspace shares the same origin and settings.
-  const userPort = config.get<number>("port", 0);
+  // Use the configured port (default 9009) so the server is accessible at a
+  // stable local URL. Reuse a stored port only when no explicit setting exists.
+  const userPort = config.get<number>("port", 9009);
   const storedPort = context.globalState.get<number>("opencode.serverPort");
-  const port =
-    userPort > 0
-      ? userPort
-      : (storedPort ?? Math.floor(Math.random() * (65535 - 16384 + 1)) + 16384);
+  const port = userPort > 0 ? userPort : (storedPort ?? 9009);
 
-  const storedProxyPort =
-    context.globalState.get<number>("opencode.proxyPort");
-  const proxyPort =
-    storedProxyPort ?? Math.floor(Math.random() * (65535 - 16384 + 1)) + 16384;
+  const proxyPort = port + 10000;
 
   const exposeToNetwork = config.get<boolean>("exposeToNetwork", false);
   const opencodePath = config.get<string>("path", "").trim();
@@ -128,13 +120,9 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("opencode.restart", () => {
       const restartConfig = vscode.workspace.getConfiguration("opencode");
-      const restartUserPort = restartConfig.get<number>("port", 0);
-      const restartPort =
-        restartUserPort > 0
-          ? restartUserPort
-          : (context.globalState.get<number>("opencode.serverPort") ?? port);
-      const restartProxyPort =
-        context.globalState.get<number>("opencode.proxyPort") ?? proxyPort;
+      const restartUserPort = restartConfig.get<number>("port", 9009);
+      const restartPort = restartUserPort > 0 ? restartUserPort : 9009;
+      const restartProxyPort = restartPort + 10000;
       const restartExposeToNetwork = restartConfig.get<boolean>(
         "exposeToNetwork",
         false,

@@ -1,5 +1,6 @@
 import * as http from "http";
 import * as net from "net";
+import { INJECTED_UI_SCRIPT, INJECTED_UI_STYLE } from "./injectedUi";
 
 // ─── Webview Proxy ──────────────────────────────────────────────────
 // A lightweight local HTTP proxy that sits between the webview iframe
@@ -334,12 +335,17 @@ export function startWebviewProxy(
             });
             proxyRes.on("end", () => {
               body = body.includes("</head>")
-                ? body.replace("</head>", WEBVIEW_SCRIPT + "</head>")
-                : body + WEBVIEW_SCRIPT;
+                ? body.replace("</head>", INJECTED_UI_STYLE + WEBVIEW_SCRIPT + "</head>")
+                : body + INJECTED_UI_STYLE + WEBVIEW_SCRIPT;
+
+              body = body.includes("</body>")
+                ? body.replace("</body>", INJECTED_UI_SCRIPT + "</body>")
+                : body + INJECTED_UI_SCRIPT;
 
               const outHeaders = { ...proxyRes.headers };
               outHeaders["content-length"] = Buffer.byteLength(body).toString();
               delete outHeaders["content-encoding"];
+              delete outHeaders["transfer-encoding"];
               // Remove upstream CSP so our injected script can run
               delete outHeaders["content-security-policy"];
               delete outHeaders["content-security-policy-report-only"];
@@ -388,13 +394,7 @@ export function startWebviewProxy(
     };
 
     server.on("error", (err: any) => {
-      if (err.code === "EADDRINUSE" && proxyPort !== 0) {
-        // Fallback to random port
-        proxyPort = 0;
-        tryListen(0);
-      } else {
-        reject(err);
-      }
+      reject(err);
     });
 
     tryListen(proxyPort);

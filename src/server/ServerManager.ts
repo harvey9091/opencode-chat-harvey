@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
-import { ChildProcess, spawn } from "child_process";
+import { ChildProcess, execFileSync, spawn } from "child_process";
 import * as http from "http";
+import * as net from "net";
 import { OpencodeViewProvider } from "../webview/OpencodeViewProvider";
 import { startWebviewProxy } from "../proxy/WebviewProxy";
 
@@ -88,21 +89,53 @@ export class ServerManager {
       return;
     }
 
+    const portAvailable = await this.isPortAvailable(port);
+    if (!portAvailable) {
+      provider.setError(
+        `Port ${port} is already in use. Configure a free port or stop the process using port ${port}, then restart.`,
+        false,
+      );
+      return;
+    }
+
     try {
       const args = ["serve", "--port", port.toString()];
       if (exposeToNetwork) {
         args.push("--mdns");
       }
       const opencodeCommand = opencodePath.trim() || "opencode";
+      const isWindows = process.platform === "win32";
 
-      this.serverProcess = spawn(opencodeCommand, args, {
-        cwd,
-        stdio: "pipe",
-        env: {
-          ...process.env,
-          OPENCODE_CALLER: "vscode",
+      // On Windows the `opencode` shim is a .cmd file, which Node cannot
+      // execute without a shell. Verify it exists first so we can show a
+      // helpful message instead of a generic shell exit code.
+      if (isWindows && !opencodePath.trim()) {
+        try {
+          execFileSync("where.exe", ["opencode"], { stdio: "ignore" });
+        } catch {
+          provider.setError("Could not find the <code>opencode</code> CLI.");
+          return;
+        }
+      }
+
+      const commandLine = [opencodeCommand, ...args]
+        .map((part) => `"${part.replace(/"/g, '""')}"`)
+        .join(" ");
+
+      this.serverProcess = spawn(
+        isWindows ? commandLine : opencodeCommand,
+        isWindows ? [] : args,
+        {
+          cwd,
+          stdio: "pipe",
+          shell: isWindows,
+          windowsHide: true,
+          env: {
+            ...process.env,
+            OPENCODE_CALLER: "vscode",
+          },
         },
-      });
+      );
 
       let resolved = false;
 
@@ -164,8 +197,22 @@ export class ServerManager {
       this.proxyServer = undefined;
     }
     if (this.serverProcess) {
-      this.serverProcess.kill();
+      const proc = this.serverProcess;
       this.serverProcess = undefined;
+      if (process.platform === "win32" && proc.pid) {
+        // With shell:true the direct child is cmd.exe; kill the whole tree
+        // so the real opencode process does not keep port 9009 occupied.
+        try {
+          spawn("taskkill", ["/pid", String(proc.pid), "/T", "/F"], {
+            windowsHide: true,
+            stdio: "ignore",
+          });
+        } catch {
+          proc.kill();
+        }
+      } else {
+        proc.kill();
+      }
     }
   }
 
@@ -180,5 +227,16 @@ export class ServerManager {
     } catch {
       return false;
     }
+  }
+
+  private async isPortAvailable(port: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const tester = net.createServer();
+      tester.once("error", () => resolve(false));
+      tester.once("listening", () => {
+        tester.close(() => resolve(true));
+      });
+      tester.listen(port, "127.0.0.1");
+    });
   }
 }
